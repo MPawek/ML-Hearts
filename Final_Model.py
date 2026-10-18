@@ -282,6 +282,16 @@ def play_hand(hearts_env):
             # Send chosen action to env to take
             hearts_env.step(action)
 
+    # After the hand ends, the learning agent may still have one final action whose reward has not yet been added to the trajectory.
+    if (last_obs is not None and last_action is not None and last_action_mask is not None):
+        final_reward = hearts_env.rewards[LEARNING_AGENT]
+
+        trajectories["obs"].append(last_obs)
+        trajectories["actions"].append(last_action)
+        trajectories["action_masks"].append(last_action_mask)
+        trajectories["rewards"].append(float(final_reward))
+
+
     # Return the full set of trajectories for the current hand
     return trajectories
 
@@ -622,7 +632,7 @@ if __name__ == "__main__":
     mode = input("Enter 'train' to train the model, 'val' to validate the model's training, or 'play' to play against model: ").strip().lower()
     
     if mode == "train":
-        run_model(num_episodes = 10000)
+        run_model(num_episodes = 10)
 
     elif mode == "val":
         validation_against_random(num_hands = 1000)
