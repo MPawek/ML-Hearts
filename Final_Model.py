@@ -225,7 +225,7 @@ def discount_rewards(rewards, gamma=GAMMA):
 def play_hand(hearts_env):
     global LEARNING_AGENT
     # Set Trajectories as variable that holds all important lists:
-    trajectories = {"obs": [], "actions": [], "rewards": []}
+    trajectories = {"obs": [], "actions": [], "action_masks": [], "rewards": []}
 
     # Reset the environment for the new round
     hearts_env.reset()
@@ -234,6 +234,7 @@ def play_hand(hearts_env):
     # Initialize that saved information here
     last_obs = None
     last_action = None
+    last_action_mask = None
 
     # PettingZoo will loop over all agents in turn order until the hand is over
     for agent in hearts_env.agent_iter():
@@ -247,9 +248,10 @@ def play_hand(hearts_env):
             # We want to save the reward for the learning agent's previous action
             # This is applied later due to possibility of trick not having ended yet
             # If there is a previous action/environment:
-            if agent == LEARNING_AGENT and last_obs is not None and last_action is not None:
+            if agent == LEARNING_AGENT and last_obs is not None and last_action is not None and last_action_mask is not None:
                 trajectories["obs"].append(last_obs)
                 trajectories["actions"].append(last_action)
+                trajectories["action_masks"].append(last_action_mask)
                 trajectories["rewards"].append(float(reward))
 
 
@@ -258,6 +260,7 @@ def play_hand(hearts_env):
                 if agent == LEARNING_AGENT:
                     last_obs = None
                     last_action = None
+                    last_action_mask = None
                 hearts_env.step(None)
                 continue
 
@@ -273,6 +276,7 @@ def play_hand(hearts_env):
             if agent == LEARNING_AGENT:
                 last_obs = obs_vector
                 last_action = action
+                last_action_mask = np.array(action_mask, dtype=np.float32).copy()
  
 
             # Send chosen action to env to take
@@ -288,7 +292,9 @@ def update_policy(batch_trajectories):
     # Initialize lists
     all_obs = []
     all_actions = []
+    all_action_masks = []
     all_dis_rewards = []
+    
 
     # Separate all the trajectory data from each batch
     for trajectory in batch_trajectories:
@@ -308,6 +314,7 @@ def update_policy(batch_trajectories):
         # Extend lists to hold new info
         all_obs.extend(trajectory["obs"])
         all_actions.extend(trajectory["actions"])
+        all_action_masks.extend(trajectory["action_masks"])
         all_dis_rewards.extend(list(discounted_rewards))
 
     # If no data in this batch, return
@@ -317,22 +324,32 @@ def update_policy(batch_trajectories):
     # Convert to arrays
     obs = np.array(all_obs, dtype=np.float32)
     actions = np.array(all_actions, dtype=np.int32)
+    action_masks = np.array(all_action_masks, dtype=np.float32)
     discounted_rewards = np.array(all_dis_rewards, dtype=np.float32)
 
     # Convert obs and rewards to tensors for actor-critic
     dis_rewards_tf = tf.convert_to_tensor(discounted_rewards, dtype=tf.float32)
     obs_tf = tf.convert_to_tensor(obs, dtype=tf.float32)
+    action_masks_tf = tf.convert_to_tensor(action_masks, dtype=tf.float32)
 
     # Calculate loss from chosen action
     with tf.GradientTape() as tape:
         # Forward pass: Policy_model re-outputs probabilities for all 52 cards from policy and value 
         probs = policy_model(obs_tf, training=True)
+
         values = tf.squeeze(value_model(obs_tf, training=True), axis=1)
+
+        # Remove illegal actions
+        masked_probs = probs * action_masks_tf
+        # Re-normalize legal actions
+        masked_prob_sums = tf.reduce_sum(masked_probs, axis=1, keepdims=True)
+        masked_probs = masked_probs / (masked_prob_sums + 1e-8)
+
 
         # Note probability of chosen action for policy
         action_one_hot = tf.one_hot(actions, NUM_CARDS)
         # Find probability of chosen actions at each time step
-        chosen_action_probs = tf.reduce_sum(probs * action_one_hot, axis=1)
+        chosen_action_probs = tf.reduce_sum(masked_probs * action_one_hot, axis=1)
         # Convert the probabilities with log values for loss calculations
         log_probs = tf.math.log(chosen_action_probs + 1e-8)
             
@@ -347,6 +364,14 @@ def update_policy(batch_trajectories):
 
         # Total loss
         loss = policy_loss + VALUE_LOSS_COEFF * value_loss
+
+        # For debugging:
+        chosen_masks = tf.reduce_sum(action_masks_tf * action_one_hot, axis=1)
+        if not np.all(chosen_masks.numpy() == 1):
+            print("ERROR: trajectory contains illegal chosen action")
+
+        # print("The following values should be extremely close to 1.0 (Final_Model.py -- update_policy)")
+        # print(tf.reduce_sum(masked_probs, axis=1))
 
     # Now that we have computed loss, find and apply the gradients to both networks
     trainable_vars = policy_model.trainable_variables + value_model.trainable_variables
