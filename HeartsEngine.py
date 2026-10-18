@@ -39,6 +39,7 @@ class Hearts:
 		self.passingCards = [[], [], [], []]
 		self.phase = "Pass"
 		self.lastTrickPoints = 0
+		self.lastTrickCards = [] # Had to add this as the last trick was getting overwritten
 
 
 		# Make four players
@@ -97,7 +98,9 @@ class Hearts:
 		self.dealCards()
 		self.currentTrick = Trick()
 		self.lastTrickPoints = 0
+		self.lastTrickCards = []
 		self.passingCards = [[], [], [], []]
+
 		self.phase = "Pass"
 		for p in self.players:
 			p.discardTricks()
@@ -124,7 +127,10 @@ class Hearts:
 	def evaluateTrick(self):
 		self.trickWinner = self.currentTrick.winner
 		p = self.players[self.trickWinner]
+
+		# Save information about last completed trick before reset:
 		self.lastTrickPoints = self.currentTrick.points
+		self.lastTrickCards = self.currentTrick.trick.copy()
 		p.trickWon(self.currentTrick)
 		# self.printCurrentTrick()
 		# print(p.name + " won the trick.")
