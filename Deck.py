@@ -19,8 +19,12 @@ class Deck:
 			deckStr += card.__str__() + '\n'
 		return deckStr
 
-	def shuffle(self):
-		rand.shuffle(self.deck)
+	def shuffle(self, seed=None):
+		if seed is None:
+			rand.shuffle(self.deck)
+		else:
+			rng = rand.Random(seed)
+			rng.shuffle(self.deck)
 
 	def deal(self):
 		return self.deck.pop(0)

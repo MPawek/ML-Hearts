@@ -1,3 +1,7 @@
+# Tensorflow was warning about oneDNN optimization and floating-point reordering
+import os
+os.environ["TF_ENABLE_ONEDNN_OPTS"] = "0"
+
 
 import numpy as np
 import tensorflow as tf
@@ -14,6 +18,13 @@ OBS_DIM = 115           # Observation dimension: total length of obs vector
 NUM_CARDS = 52          # Number of cards possible in deck, also number of output neurons
 GAMMA = 0.99            # Discount factor - Hyperparameter, may change
 BATCH_SIZE = 5          # Implement learning in batches instead of per-hand
+
+# Reproducability seeds
+BASE_SEED = 814
+EVAL_SEED = 10000
+
+tf.keras.utils.set_random_seed(BASE_SEED)
+tf.config.experimental.enable_op_determinism()
 
 # For training a single agent against other trained agents, we choose player 1 (or player_0 in the env)
 LEARNING_AGENT = None
@@ -222,13 +233,13 @@ def discount_rewards(rewards, gamma=GAMMA):
     return discounted_rewards
 
 # Function to play single hand/round of Hearts
-def play_hand(hearts_env):
+def play_hand(hearts_env, seed=None):
     global LEARNING_AGENT
     # Set Trajectories as variable that holds all important lists:
     trajectories = {"obs": [], "actions": [], "action_masks": [], "rewards": []}
 
     # Reset the environment for the new round
-    hearts_env.reset()
+    hearts_env.reset(seed=seed)
 
     # We have to track rewards from last action taken by the learning player for that specific environment
     # Initialize that saved information here
@@ -418,7 +429,8 @@ def validation_against_random(num_hands):
     for hand in range(1, num_hands + 1):
         print(f"\n=== Evaluation Hand {hand} / {num_hands} ===")
         # Reset the environment to deal a new hand
-        hearts_env.reset()
+        hand_seed = EVAL_SEED + hand
+        hearts_env.reset(seed=hand_seed)
 
         # Play one full hand
         for agent in hearts_env.agent_iter():
@@ -581,7 +593,8 @@ def run_model(num_episodes):
     for episode in range(1, num_episodes + 1):
 
         # Play hand and get trajectories, then batch them
-        trajectories = play_hand(hearts_env)
+        episode_seed = BASE_SEED + episode
+        trajectories = play_hand(hearts_env, seed=episode_seed)
         batch_trajectories.append(trajectories)
 
         # Get current scores from the HeartsEngine:
@@ -632,7 +645,7 @@ if __name__ == "__main__":
     mode = input("Enter 'train' to train the model, 'val' to validate the model's training, or 'play' to play against model: ").strip().lower()
     
     if mode == "train":
-        run_model(num_episodes = 10)
+        run_model(num_episodes = 3)
 
     elif mode == "val":
         validation_against_random(num_hands = 1000)

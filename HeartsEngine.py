@@ -87,9 +87,9 @@ class Hearts:
 				highestScore = player.score
 			self.losingPlayer = p
 
-	def newRound(self):
+	def newRound(self, seed=None):
 		self.deck = Deck()
-		self.deck.shuffle()
+		self.deck.shuffle(seed=seed)
 		self.roundNum += 1
 		self.trickNum = 0
 		self.trickWinner = -1

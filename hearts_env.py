@@ -134,7 +134,7 @@ class raw_env(AECEnv, EzPickle):
         self.infos = {a: {} for a in self.possible_agents}
 
         # Set up hands for next round
-        self.game.newRound()
+        self.game.newRound(seed=seed)
         self.switch_flag = False
 
         # Determine agent order and determine who is currently up.
@@ -218,15 +218,15 @@ class raw_env(AECEnv, EzPickle):
                 self.rewards[winner_agent] += points
 
                 # Simple Reward Shaping: Assign some points if agent took hearts or Queen this step:
-                trick_cards = self.game.lastTrickCards
-                num_hearts = sum(1 for card in trick_cards if card // 13 == 3)
-                has_queen = any(card == 36 for card in trick_cards)
+                # trick_cards = self.game.lastTrickCards
+                # num_hearts = sum(1 for card in trick_cards if card // 13 == 3)
+                # has_queen = any(card == 36 for card in trick_cards)
 
                 # Small penalty for heart taken
-                self.rewards[winner_agent] += -0.1 * num_hearts
+                # self.rewards[winner_agent] += -0.1 * num_hearts
 
-                if has_queen:
-                    self.rewards[winner_agent] += -0.5
+                # if has_queen:
+                #     self.rewards[winner_agent] += -0.5
 
                 # Debugging:
                 # print(f"Trick winner index: {winner_index}, winner_agent: {winner_agent}")
