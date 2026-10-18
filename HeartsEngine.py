@@ -28,7 +28,7 @@ num_cards = 52
 class Hearts:
 	def __init__(self):
 
-		self.roundNum = 0
+		self.roundNum = -1 # Watch for off by 1 error
 		self.trickNum = 0 # initialization value such that first round is round 0
 		self.dealer = -1 # so that first dealer is 0
 		self.passes = [1, -1, 2, 0] # left, right, across, no pass
