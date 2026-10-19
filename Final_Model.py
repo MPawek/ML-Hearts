@@ -34,8 +34,8 @@ HUMAN_AGENT = "player_2"
 VAL_AGENT = "player_0"
 
 # To keep training results, we need to save the weights
-SAVE_PATH_POLICY = "policy.weights.h5"
-SAVE_PATH_VALUE = "value.weights.h5"
+SAVE_PATH_POLICY = "m0_policy.weights.h5"
+SAVE_PATH_VALUE = "m0_value.weights.h5"
 
 # Policy model is shared by all 4 players, so must be global
 # Sequential model, with 3 hidden layers
@@ -423,7 +423,7 @@ def update_policy(batch_trajectories):
     return float(loss.numpy()), total_reward, total_dis_reward
 
 # The code for the model to validate against random players
-def evaluate_seat_vs_random(num_hands, candidate_seat = 0, candidate_policy="model"):
+def evaluate_seat_vs_random(num_hands, candidate_seat = 0, candidate_policy="model", verbose=False):
 
     if candidate_policy == "model":
         # Load the trained weights for the model
@@ -436,8 +436,9 @@ def evaluate_seat_vs_random(num_hands, candidate_seat = 0, candidate_policy="mod
 
     candidate_agent = hearts_env.possible_agents[candidate_seat]
 
-    print("\n=== Evaluation vs Random Opponents ===")
-    print(f"Hands: {num_hands}\n")
+    if verbose:
+        print("\n=== Evaluation vs Random Opponents ===")
+        print(f"Hands: {num_hands}\n")
 
     candidate_total_points = 0
     candidate_win_share = 0.0
@@ -449,7 +450,8 @@ def evaluate_seat_vs_random(num_hands, candidate_seat = 0, candidate_policy="mod
 
     # Play a number of hands equal to indicated value
     for hand in range(1, num_hands + 1):
-        print(f"\n=== Evaluation Hand {hand} / {num_hands} ===")
+        if verbose:
+            print(f"\n=== Evaluation Hand {hand} / {num_hands} ===")
         # Reset the environment to deal a new hand
         hand_seed = EVAL_SEED + hand
         hearts_env.reset(seed=hand_seed)
@@ -514,16 +516,17 @@ def evaluate_seat_vs_random(num_hands, candidate_seat = 0, candidate_policy="mod
     avg_points = candidate_total_points / float(num_hands)
     win_rate = candidate_win_share / float(num_hands)
 
-    # Print results
-    print(f"Seat {candidate_seat} results:")
-    print(f"  Total points:       {candidate_total_points}")
-    print(f"  Avg points / hand:  {avg_points:.3f}")
-    print(f"  Hand win rate:      {win_rate:.3f}")
+    if verbose:
+        # Print results
+        print(f"Seat {candidate_seat} results:")
+        print(f"  Total points:       {candidate_total_points}")
+        print(f"  Avg points / hand:  {avg_points:.3f}")
+        print(f"  Hand win rate:      {win_rate:.3f}")
 
     # Return values in case we need to save them
     return {
         "seat": candidate_seat,
-        "agent": agent,
+        "agent": candidate_agent,
         "hands": num_hands,
         "total_points": candidate_total_points,
         "avg_points": avg_points,
@@ -738,7 +741,7 @@ def run_model(num_episodes):
         batch_trajectories.append(trajectories)
 
         # Debugging:
-        for agent in hearts_env.possible_agents:
+        '''for agent in hearts_env.possible_agents:
             print(
                 agent,
                 len(trajectories[agent]["obs"]),
@@ -746,6 +749,7 @@ def run_model(num_episodes):
                 len(trajectories[agent]["action_masks"]),
                 len(trajectories[agent]["rewards"])
             )
+        '''
 
         # Get current scores from the HeartsEngine:
         round_scores = hearts_env.last_round_scores
@@ -776,8 +780,10 @@ def run_model(num_episodes):
         if len(batch_trajectories) == BATCH_SIZE:
             batch_index += 1
             loss, batch_total_reward, batch_total_discounted_rewards = update_policy(batch_trajectories)
-            print(f"Total Reward: {batch_total_reward:6.2f}")
-            print(f"Loss: {loss:8.4f}")
+            if batch_index % 20 == 0:
+                print(f"Batch {batch_index}")
+                print(f"Total Reward: {batch_total_reward:6.2f}")
+                print(f"Loss: {loss:8.4f}")
 
             batch_trajectories = []
 
@@ -785,8 +791,10 @@ def run_model(num_episodes):
     if len(batch_trajectories) > 0:
         batch_index += 1
         loss, batch_total_reward, batch_total_discounted_rewards = update_policy(batch_trajectories)
-        print(f"Total Reward: {batch_total_reward:6.2f}")
-        print(f"Loss: {loss:8.4f}")
+        if batch_index % 20 == 0:
+            print(f"Batch {batch_index}")
+            print(f"Total Reward: {batch_total_reward:6.2f}")
+            print(f"Loss: {loss:8.4f}")
         
     # Save the scores:
     print("Saving weights from training")
@@ -798,10 +806,10 @@ if __name__ == "__main__":
     mode = input("Enter 'train' to train the model, 'val' to validate the model's training, or 'play' to play against model: ").strip().lower()
     
     if mode == "train":
-        run_model(num_episodes = 4)
+        run_model(num_episodes = 10000)
 
     elif mode == "val":
-        compare_model_to_random(num_hands = 4)
+        compare_model_to_random(num_hands = 1000)
 
     elif mode == "play":
         play_against_model(num_hands = 1)
