@@ -236,16 +236,17 @@ def discount_rewards(rewards, gamma=GAMMA):
 def play_hand(hearts_env, seed=None):
     global LEARNING_AGENT
     # Set Trajectories as variable that holds all important lists:
-    trajectories = {"obs": [], "actions": [], "action_masks": [], "rewards": []}
+    # Note: Updated so each agent learns from play, not just seat 0
+    trajectories = {agent: {"obs": [], "actions": [], "action_masks": [], "rewards": []} for agent in hearts_env.possible_agents}
 
     # Reset the environment for the new round
     hearts_env.reset(seed=seed)
 
-    # We have to track rewards from last action taken by the learning player for that specific environment
+    # We have to track rewards from last action taken by each player for that specific environment
     # Initialize that saved information here
-    last_obs = None
-    last_action = None
-    last_action_mask = None
+    last_obs = {agent: None for agent in hearts_env.possible_agents}
+    last_action = {agent: None for agent in hearts_env.possible_agents}
+    last_action_mask = {agent: None for agent in hearts_env.possible_agents}
 
     # PettingZoo will loop over all agents in turn order until the hand is over
     for agent in hearts_env.agent_iter():
@@ -256,22 +257,22 @@ def play_hand(hearts_env, seed=None):
             # print(f"Step {step_count:3d} | Agent: {agent:8s} | "
             #     f"Reward: {reward:5.2f} | Terminated: {terminated} | Truncated: {truncated}")
 
-            # We want to save the reward for the learning agent's previous action
+            # We want to save the reward for the agent's previous action
             # This is applied later due to possibility of trick not having ended yet
             # If there is a previous action/environment:
-            if agent == LEARNING_AGENT and last_obs is not None and last_action is not None and last_action_mask is not None:
-                trajectories["obs"].append(last_obs)
-                trajectories["actions"].append(last_action)
-                trajectories["action_masks"].append(last_action_mask)
-                trajectories["rewards"].append(float(reward))
+            if last_obs[agent] is not None and last_action[agent] is not None and last_action_mask[agent] is not None:
+                trajectories[agent]["obs"].append(last_obs[agent])
+                trajectories[agent]["actions"].append(last_action[agent])
+                trajectories[agent]["action_masks"].append(last_action_mask[agent])
+                trajectories[agent]["rewards"].append(float(reward))
 
 
             # If this agent is done for this hand then it takes no action
             if terminated or truncated:
-                if agent == LEARNING_AGENT:
-                    last_obs = None
-                    last_action = None
-                    last_action_mask = None
+                last_obs[agent] = None
+                last_action[agent] = None
+                last_action_mask[agent] = None
+
                 hearts_env.step(None)
                 continue
 
@@ -283,24 +284,24 @@ def play_hand(hearts_env, seed=None):
             # Call the model and get the policy choice:
             action = modelPolicy(obs_vector, action_mask)
 
-            # Save the learning agent's observations and action to the last turn variables
-            if agent == LEARNING_AGENT:
-                last_obs = obs_vector
-                last_action = action
-                last_action_mask = np.array(action_mask, dtype=np.float32).copy()
+            # Save the  agent's observations and action to the last turn variables
+            last_obs[agent] = np.array(obs_vector, dtype=np.float32).copy()
+            last_action[agent] = action
+            last_action_mask[agent] = np.array(action_mask, dtype=np.float32).copy()
  
 
             # Send chosen action to env to take
             hearts_env.step(action)
 
-    # After the hand ends, the learning agent may still have one final action whose reward has not yet been added to the trajectory.
-    if (last_obs is not None and last_action is not None and last_action_mask is not None):
-        final_reward = hearts_env.rewards[LEARNING_AGENT]
+    # After the hand ends, each agent may still have one final action whose reward has not yet been added to the trajectory.
+    for agent in hearts_env.possible_agents:
+        if (last_obs[agent] is not None and last_action[agent] is not None and last_action_mask[agent] is not None):
+            final_reward = float(hearts_env._cumulative_rewards[agent])
 
-        trajectories["obs"].append(last_obs)
-        trajectories["actions"].append(last_action)
-        trajectories["action_masks"].append(last_action_mask)
-        trajectories["rewards"].append(float(final_reward))
+            trajectories[agent]["obs"].append(last_obs[agent])
+            trajectories[agent]["actions"].append(last_action[agent])
+            trajectories[agent]["action_masks"].append(last_action_mask[agent])
+            trajectories[agent]["rewards"].append(final_reward)
 
 
     # Return the full set of trajectories for the current hand
@@ -318,25 +319,29 @@ def update_policy(batch_trajectories):
     
 
     # Separate all the trajectory data from each batch
-    for trajectory in batch_trajectories:
-        # If learning agent took no actions due to early termination, skip update
-        if len(trajectory["obs"]) == 0:
-            print("No transitions for learning agent this round")
-            continue
+    for hand_trajectories in batch_trajectories:
+        # Each player has their own trajectory
+        for agent in hand_trajectories:
+            trajectory = hand_trajectories[agent]
 
-        # Initialize rewards array for each agent
-        rewards = np.array(trajectory["rewards"], dtype=np.float32)
+            # If an agent took no actions due to early termination, skip update
+            if len(trajectory["obs"]) == 0:
+                print("No transitions for {agent} this round")
+                continue
 
-        # Call our discount function to modify the rewards
-        discounted_rewards = discount_rewards(rewards, gamma=GAMMA)
-        # Scale discounted_rewards to keep them in range of max points per hand
-        discounted_rewards /= 26
+            # Initialize rewards array for each agent
+            rewards = np.array(trajectory["rewards"], dtype=np.float32)
 
-        # Extend lists to hold new info
-        all_obs.extend(trajectory["obs"])
-        all_actions.extend(trajectory["actions"])
-        all_action_masks.extend(trajectory["action_masks"])
-        all_dis_rewards.extend(list(discounted_rewards))
+            # Call our discount function to modify the rewards
+            discounted_rewards = discount_rewards(rewards, gamma=GAMMA)
+            # Scale discounted_rewards to keep them in range of max points per hand
+            discounted_rewards /= 26
+
+            # Extend lists to hold new info
+            all_obs.extend(trajectory["obs"])
+            all_actions.extend(trajectory["actions"])
+            all_action_masks.extend(trajectory["action_masks"])
+            all_dis_rewards.extend(discounted_rewards)
 
     # If no data in this batch, return
     if len(all_obs) == 0:
@@ -401,8 +406,9 @@ def update_policy(batch_trajectories):
 
     # For batching, sum rewards for batch:
     total_reward = 0.0
-    for trajectory in batch_trajectories:
-        total_reward += float(np.sum(trajectory["rewards"]))
+    for hand_trajectories in batch_trajectories:
+        for agent in hand_trajectories:
+            total_reward += float(np.sum(hand_trajectories[agent]["rewards"]))
 
     total_dis_reward = float(np.sum(discounted_rewards))
 
@@ -597,6 +603,16 @@ def run_model(num_episodes):
         trajectories = play_hand(hearts_env, seed=episode_seed)
         batch_trajectories.append(trajectories)
 
+        # Debugging:
+        for agent in hearts_env.possible_agents:
+            print(
+                agent,
+                len(trajectories[agent]["obs"]),
+                len(trajectories[agent]["actions"]),
+                len(trajectories[agent]["action_masks"]),
+                len(trajectories[agent]["rewards"])
+            )
+
         # Get current scores from the HeartsEngine:
         round_scores = hearts_env.last_round_scores
         total_scores = [hearts_env.game.players[i].score for i in range(4)]
@@ -608,7 +624,10 @@ def run_model(num_episodes):
         # Diagnostic log data, every 100 rounds, print the data for 10 rounds
         if episode % 100 == 0 or flag == True:     
             print(f"Episode {episode:4d}")
-            print(f"Steps: {len(trajectories['obs']):3d}")
+
+            total_transitions = sum(len(trajectories[agent]["obs"]) for agent in hearts_env.possible_agents)
+
+            print(f"Transitions: {total_transitions:3d}")
             print(f"Round Scores: {round_scores}")
             print(f"Total Score: {total_scores}")
 
@@ -645,7 +664,7 @@ if __name__ == "__main__":
     mode = input("Enter 'train' to train the model, 'val' to validate the model's training, or 'play' to play against model: ").strip().lower()
     
     if mode == "train":
-        run_model(num_episodes = 3)
+        run_model(num_episodes = 4)
 
     elif mode == "val":
         validation_against_random(num_hands = 1000)
