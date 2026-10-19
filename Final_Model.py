@@ -134,9 +134,9 @@ def print_current_trick_state(hearts_env):
             print(f"  {i}: {index_to_card_string(card_index)}")
 
 # Define random policy for validation testing
-def random_policy(obs: dict) -> int:
+def random_policy(obs: dict, rng=None) -> int:
     # Initialize action mask
-    action_mask = np.array(obs["action_mask"], dtype=np.int8)
+    action_mask = np.array(obs["action_mask"], dtype=np.float32)
 
     # Only need to mark the indices where cards are legal
     legal_indices = np.where(action_mask == 1)[0]
@@ -144,9 +144,12 @@ def random_policy(obs: dict) -> int:
     # Debugging: If no legal actions, return none (shouldn't be possible)
     if len(legal_indices) == 0:
         return None
+
+    if rng is None:
+        return int(np.random.choice(legal_indices))
     
-    # Otherwise, return random legal card:
-    return int(np.random.choice(legal_indices))
+    # Otherwise, return random legal card
+    return int(rng.choice(legal_indices))
 
 # Define human policy to take human input
 def human_policy(obs: dict) -> int:
@@ -187,7 +190,7 @@ def human_policy(obs: dict) -> int:
             print("Please enter an interger")
 
 # Function to determine action based on policy and action mask
-def modelPolicy(obs_vector, action_mask):
+def modelPolicy(obs_vector, action_mask, rng=None):
     # Have to add batch dimension for Keras, caused problems otherwise
     obs_batch = np.expand_dims(obs_vector, axis=0)
 
@@ -209,8 +212,11 @@ def modelPolicy(obs_vector, action_mask):
     # We then divide the probabilities by the total to find the new probability percentages
     masked_probabilities /= total
 
-    # Return a random card choice from the present probabilities -- this is the experimentation of the model
-    action = np.random.choice(NUM_CARDS, p=masked_probabilities)
+    if rng is None:
+        # Return a random card choice from the present probabilities -- this is the experimentation of the model
+        action = np.random.choice(NUM_CARDS, p=masked_probabilities)
+    else:
+        action = rng.choice(NUM_CARDS, p=masked_probabilities)
 
     # Return the card choice - cast to int to make sure it will work with the array
     return int(action)
@@ -417,20 +423,26 @@ def update_policy(batch_trajectories):
     return float(loss.numpy()), total_reward, total_dis_reward
 
 # The code for the model to validate against random players
-def validation_against_random(num_hands):
+def validation_against_random(num_hands, model_seat=0):
     # Load the trained weights for the model
     load_trained_models()
 
     # Create a fresh environment
     hearts_env = env()
 
-    print("Agents in this environment:", hearts_env.possible_agents)
-    print(f"Trained agent seat (Validation): {VAL_AGENT}")
-    print("Other three seats will play legal cards at random.\n")  
+    model_agent = hearts_env.possible_agents[model_seat]
 
-    num_players = 4
+    print("\n=== Evaluation vs Random Opponents ===")
+    print(f"Trained model seat: {model_seat} ({model_agent})")
+    print(f"Hands: {num_hands}\n")
+
+    model_total_points = 0
+    model_win_share = 0.0
+
     # Track scores across hands as results of training
-    cumulative_scores = np.zeros(num_players, dtype=np.int32) 
+    previous_total_scores = np.zeros(4, dtype=np.int32) 
+
+    hand_results = []
 
     # Play a number of hands equal to indicated value
     for hand in range(1, num_hands + 1):
@@ -438,6 +450,12 @@ def validation_against_random(num_hands):
         # Reset the environment to deal a new hand
         hand_seed = EVAL_SEED + hand
         hearts_env.reset(seed=hand_seed)
+
+        # Separate deterministic RNG stream for the trained model
+        model_rng = np.random.default_rng(EVAL_SEED + 100000 + hand)
+
+        # Each opponent seat has it's own deterministic rng stream
+        opponent_rngs = {agent: np.random.default_rng(EVAL_SEED + 200000 + (hand * 10) + i) for i, agent in enumerate(hearts_env.possible_agents)}
 
         # Play one full hand
         for agent in hearts_env.agent_iter():
@@ -452,45 +470,105 @@ def validation_against_random(num_hands):
 
             # Choose action depending on which agent this is
             # If it's the trained agent:
-            if agent == VAL_AGENT:
+            if agent == model_agent:
                 # Trained policy
                 obs_vec = obs["observation"]
                 action_mask = obs["action_mask"]
-                action = modelPolicy(obs_vec, action_mask)
+                action = modelPolicy(obs_vec, action_mask, rng=model_rng)
 
             else:
                 # Random opponent
-                action = random_policy(obs)
+                action = random_policy(obs, rng=opponent_rngs[agent])
 
             # Input card agent has selected to play
             hearts_env.step(action)
 
-        # After the hand ends, read round and total scores
-        round_scores = hearts_env.last_round_scores
-        total_scores = [hearts_env.game.players[i].score for i in range(num_players)]
+        # Cumulative score after the current hand
+        current_total_scores = np.array([hearts_env.game.players[i].score for i in range(4)], dtype=np.int32)
 
-        # Update cumulative scores
-        cumulative_scores += np.array(round_scores, dtype=np.int32)
+        # Points assigned
+        hand_scores = (current_total_scores - previous_total_scores)
+        previous_total_scores = current_total_scores.copy()
+        model_score = int(hand_scores[model_seat])
+        model_total_points += model_score
 
-        print(f"Round Scores: {round_scores}")
-        print(f"Total Scores (engine): {total_scores}")
+        # Lower score wins
+        winning_score = np.min(hand_scores)
+        winners = np.where(hand_scores == winning_score)[0]
+
+        # Split ties
+        if model_seat in winners:
+            model_win_share += 1.0 / len(winners)
+
+        hand_results.append(hand_scores.copy())
 
     # After all hands, compute average points per hand for each seat
-    avg_points_per_hand = cumulative_scores / float(num_hands)
+    avg_points = model_total_points / float(num_hands)
+    win_rate = model_win_share / float(num_hands)
 
     # Print results
-    print("\n=== Evaluation Summary vs Random Opponents ===")
-    print(f"Hands played: {num_hands}")
-    for i in range(num_players):
-        agent_name = f"player_{i}"
-        tag = ""
-        if agent_name == VAL_AGENT:
-            tag = " (TRAINED)"
-        print(f"Seat {i}{tag}: total points = {cumulative_scores[i]}, "
-              f"avg points/hand = {avg_points_per_hand[i]:.2f}")
+    print(f"Seat {model_seat} results:")
+    print(f"  Total points:       {model_total_points}")
+    print(f"  Avg points / hand:  {avg_points:.3f}")
+    print(f"  Hand win rate:      {win_rate:.3f}")
 
     # Return values in case we need to save them
-    return cumulative_scores, avg_points_per_hand     
+    return {
+        "seat": model_seat,
+        "agent": model_agent,
+        "hands": num_hands,
+        "total_points": model_total_points,
+        "avg_points": avg_points,
+        "win_rate": win_rate,
+        "hand_results": hand_results,
+    }    
+
+# Move the model into different seats for training
+def evaluate_all_seats(num_hands):
+    print("\n========================================")
+    print("  SEAT-BALANCED EVALUATION VS RANDOM")
+    print("========================================")
+
+    seat_results = []
+
+    # Evaluate the trained model once in each seat.
+    for seat in range(4):
+        result = validation_against_random(num_hands=num_hands, model_seat=seat)
+        seat_results.append(result)
+
+    # Combine results across all four seats.
+    total_points = sum(result["total_points"] for result in seat_results)
+
+    total_win_share = sum(result["win_rate"] * result["hands"] for result in seat_results)
+
+    total_hands = num_hands * 4
+
+    overall_avg_points = total_points / float(total_hands)
+    overall_win_rate = total_win_share / float(total_hands)
+
+    # Print for debugging and evaluation
+    print("\n========================================")
+    print("         EVALUATION SUMMARY")
+    print("========================================")
+
+    for result in seat_results:
+        print(
+            f"Seat {result['seat']}: "
+            f"avg points = {result['avg_points']:.3f}, "
+            f"win rate = {result['win_rate']:.3f}"
+        )
+
+    print("\nOverall:")
+    print(f"  Hands evaluated:    {total_hands}")
+    print(f"  Avg points / hand:  {overall_avg_points:.3f}")
+    print(f"  Hand win rate:      {overall_win_rate:.3f}")
+
+    return {
+        "seat_results": seat_results,
+        "total_hands": total_hands,
+        "avg_points": overall_avg_points,
+        "win_rate": overall_win_rate,
+    }
 
 # The code to play against the model as a human
 def play_against_model(num_hands):
@@ -668,7 +746,7 @@ if __name__ == "__main__":
         run_model(num_episodes = 4)
 
     elif mode == "val":
-        validation_against_random(num_hands = 1000)
+        evaluate_all_seats(num_hands = 4)
 
     elif mode == "play":
         play_against_model(num_hands = 1)
