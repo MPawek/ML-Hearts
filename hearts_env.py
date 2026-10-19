@@ -137,9 +137,21 @@ class raw_env(AECEnv, EzPickle):
         self.game.newRound(seed=seed)
         self.switch_flag = False
 
+        # Every fourth hand is a no-passing hand so we skip the pass phase entirely
+        if self.game.roundNum % 4 == 3:
+            self.game.phase = "Play"
+            self.game.getFirstTrickStarter()
+
+            # Two of clubs must act first:
+            starter_index = self.game.trickWinner
+            starter_agent = self.playerAgentIndex(starter_index)
+
+            position = self.agents.index(starter_agent)
+            self.agents = self.agents[position:] + self.agents[:position]
+
         # Determine agent order and determine who is currently up.
         self._agent_selector = agent_selector(self.agents) 
-        self.agent_selection = self._agent_selector.next()
+        self.agent_selection = self._agent_selector.reset()
 
         
     def step(self, action):

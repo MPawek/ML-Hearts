@@ -4,6 +4,7 @@ from HeartsEngine import Hearts
 
 from Hand import Hand
 from Trick import Trick
+from hearts_env import raw_env
 
 
 def set_hand(game, player_index, cards):
@@ -345,3 +346,122 @@ def test_first_round_uses_left_pass():
     # First hand should correspond to passes[0] = left.
     assert game.roundNum % 4 == 0
 
+def test_full_left_pass_cycle():
+    game = Hearts()
+    game.newRound(seed=123)
+
+    # First hand should pass left.
+    assert game.roundNum == 0
+    assert game.phase == "Pass"
+
+    # Give each player controlled hands.
+    set_hand(game, 0, [0, 1, 2, 3])
+    set_hand(game, 1, [13, 14, 15, 16])
+    set_hand(game, 2, [26, 27, 28, 29])
+    set_hand(game, 3, [39, 40, 41, 42])
+
+    # Each player selects three cards.
+    for card in [0, 1, 2]:
+        game.playersPassCards(0, card)
+
+    for card in [13, 14, 15]:
+        game.playersPassCards(1, card)
+
+    for card in [26, 27, 28]:
+        game.playersPassCards(2, card)
+
+    for card in [39, 40, 41]:
+        game.playersPassCards(3, card)
+
+    # Passing should now be complete.
+    assert game.phase == "Play"
+
+    # Left pass:
+    # player 0 -> player 1
+    assert game.players[1].hand.containsCard(0)
+    assert game.players[1].hand.containsCard(1)
+    assert game.players[1].hand.containsCard(2)
+
+    # player 1 -> player 2
+    assert game.players[2].hand.containsCard(13)
+    assert game.players[2].hand.containsCard(14)
+    assert game.players[2].hand.containsCard(15)
+
+    # player 2 -> player 3
+    assert game.players[3].hand.containsCard(26)
+    assert game.players[3].hand.containsCard(27)
+    assert game.players[3].hand.containsCard(28)
+
+    # player 3 -> player 0
+    assert game.players[0].hand.containsCard(39)
+    assert game.players[0].hand.containsCard(40)
+    assert game.players[0].hand.containsCard(41)
+
+def test_fourth_round_has_no_pass():
+    game = Hearts()
+
+    # Advance through four hands.
+    for seed in range(4):
+        game.newRound(seed=seed)
+
+    assert game.roundNum == 3
+
+    original_hands = [
+        player.hand.hand.copy()
+        for player in game.players
+    ]
+
+    # On the no-pass round, calling the pass-phase handler
+    # should switch to play without moving the selected card.
+    game.playersPassCards(0, 0)
+
+    assert game.phase == "Play"
+
+    for i, player in enumerate(game.players):
+        assert player.hand.hand == original_hands[i]
+
+def test_no_pass_round_starts_in_play_phase():
+    hearts_env = raw_env()
+
+    # Put the engine immediately before round 3.
+    # reset() / newRound() will increment it to 3.
+    hearts_env.game.roundNum = 2
+    hearts_env.reset(seed=3)
+
+    assert hearts_env.game.roundNum == 3
+    assert hearts_env.game.phase == "Play"
+
+def test_no_pass_round_starts_with_two_of_clubs_holder():
+    hearts_env = raw_env()
+
+    # Force the next hand to be the hold/no-pass round.
+    hearts_env.game.roundNum = 2
+    hearts_env.reset(seed=3)
+
+    assert hearts_env.game.roundNum == 3
+    assert hearts_env.game.phase == "Play"
+
+    holders = [
+        i
+        for i, player in enumerate(hearts_env.game.players)
+        if player.hand.hand[0]
+    ]
+
+    # There should be exactly one 2c.
+    assert len(holders) == 1
+
+    holder = holders[0]
+    expected_agent = hearts_env.playerAgentIndex(holder)
+
+    # The 2c holder should immediately be active.
+    assert hearts_env.agent_selection == expected_agent
+
+    observation = hearts_env.observe(expected_agent)
+
+    legal_actions = {
+        i
+        for i, legal in enumerate(observation["action_mask"])
+        if legal
+    }
+
+    assert legal_actions == {0}
