@@ -335,7 +335,8 @@ def update_policy(batch_trajectories):
             # Call our discount function to modify the rewards
             discounted_rewards = discount_rewards(rewards, gamma=GAMMA)
             # Scale discounted_rewards to keep them in range of max points per hand
-            discounted_rewards /= 26
+            # Removed for now as rewards are already normalized to the range of possible penalties in a round
+            # discounted_rewards /= 26
 
             # Extend lists to hold new info
             all_obs.extend(trajectory["obs"])

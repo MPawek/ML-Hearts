@@ -5,6 +5,7 @@ from HeartsEngine import Hearts
 from Hand import Hand
 from Trick import Trick
 from hearts_env import raw_env
+import numpy as np
 
 
 def set_hand(game, player_index, cards):
@@ -465,3 +466,99 @@ def test_no_pass_round_starts_with_two_of_clubs_holder():
     }
 
     assert legal_actions == {0}
+
+def test_observation_has_correct_shape_and_dtype():
+    hearts_env = raw_env()
+    hearts_env.reset(seed=123)
+
+    agent = hearts_env.agent_selection
+    obs = hearts_env.observe(agent)
+
+    assert obs["observation"].shape == (115,)
+    assert obs["observation"].dtype == np.float32
+
+    assert obs["action_mask"].shape == (52,)
+    assert obs["action_mask"].dtype == np.float32
+
+def test_observation_matches_declared_space():
+    hearts_env = raw_env()
+    hearts_env.reset(seed=123)
+
+    agent = hearts_env.agent_selection
+    obs = hearts_env.observe(agent)
+
+    assert hearts_env.observation_space(agent).contains(obs)
+
+def test_action_mask_contains_only_binary_values():
+    hearts_env = raw_env()
+    hearts_env.reset(seed=123)
+
+    agent = hearts_env.agent_selection
+    obs = hearts_env.observe(agent)
+
+    assert set(np.unique(obs["action_mask"])).issubset({0.0, 1.0})
+
+def test_shooting_the_moon_rewards_match_final_scoring():
+    hearts_env = raw_env()
+    hearts_env.reset(seed=123)
+
+    # Put the environment directly into play.
+    hearts_env.game.phase = "Play"
+    hearts_env.agent_selection = "player_0"
+
+    # Simulate player_0 having already taken 25 penalty points.
+    hearts_env.game.players[0].roundScore = 25
+
+    # Their accumulated normalized reward should therefore be -25/26.
+    hearts_env._cumulative_rewards["player_0"] = -25 / 26
+
+    # Other players have taken no points.
+    for agent in ["player_1", "player_2", "player_3"]:
+        hearts_env._cumulative_rewards[agent] = 0.0
+
+    # Replace playTrick with a controlled final trick.
+    # player_0 wins one final heart, reaching 26 points.
+    def complete_final_trick(player_index, action):
+        hearts_env.game.players[0].roundScore = 26
+        hearts_env.game.players[1].roundScore = 0
+        hearts_env.game.players[2].roundScore = 0
+        hearts_env.game.players[3].roundScore = 0
+
+        hearts_env.game.trickWinner = 0
+        hearts_env.game.lastTrickPoints = 1
+        hearts_env.game.trickNum = 13
+        hearts_env.game.currentTrick = Trick()
+
+    hearts_env.game.playTrick = complete_final_trick
+
+    # Trigger the environment's normal reward/scoring code.
+    hearts_env.step(0)
+
+    # Final Hearts result should be:
+    # shooter: 0 points
+    # others: 26 points each
+    assert hearts_env.last_round_scores == [26, 0, 0, 0]
+
+    assert hearts_env.game.players[0].score == 0
+    assert hearts_env.game.players[1].score == 26
+    assert hearts_env.game.players[2].score == 26
+    assert hearts_env.game.players[3].score == 26
+
+    # Episode rewards should represent that same final outcome.
+    assert np.isclose(
+        hearts_env._cumulative_rewards["player_0"],
+        0.0
+    )
+
+    assert np.isclose(
+        hearts_env._cumulative_rewards["player_1"],
+        -1.0
+    )
+    assert np.isclose(
+        hearts_env._cumulative_rewards["player_2"],
+        -1.0
+    )
+    assert np.isclose(
+        hearts_env._cumulative_rewards["player_3"],
+        -1.0
+    )

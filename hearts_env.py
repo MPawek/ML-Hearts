@@ -67,13 +67,13 @@ class raw_env(AECEnv, EzPickle):
                         low=0,
                         high=1,
                         shape=(obs_len,),
-                        dtype=np.int8,
+                        dtype=np.float32,
                     ),
                     "action_mask": spaces.Box(
                         low=0,
                         high=1,
                         shape=(self.num_cards,),
-                        dtype=np.int8,
+                        dtype=np.float32,
                     ),
                 }
             )
@@ -285,13 +285,13 @@ class raw_env(AECEnv, EzPickle):
                 if any(aPlayer.roundScore == 26 for aPlayer in self.game.players):
                     # For each player:
                     for player in self.possible_agents:
-                        # If that player got 26 points, erase their negative rewards and give them a positive one scaled the same as the other points
+                        # If that player got 26 points, erase their negative rewards and assign the other players the points
                         if self.game.players[self.agentPlayerIndex(player)].roundScore == 26:
-                            self.rewards[player] += 39/26
+                            self.rewards[player] += 1.0
 
                         # Otherwise, all other players get equivalent negative reward
                         else:
-                            self.rewards[player] -= 1
+                            self.rewards[player] -= 1.0
                 
                 # Save round scores
                 round_scores = [self.game.players[i].roundScore for i in range(4)]
@@ -333,7 +333,7 @@ class raw_env(AECEnv, EzPickle):
         
         # Get current player and that player's legal moves
         cur_agent = self.agentPlayerIndex(agent)
-        action_mask = self.game.isLegal(cur_agent)
+        action_mask = np.asarray(self.game.isLegal(cur_agent), dtype=np.float32)
 
         # For debugging: if no legal moves (usually impossible), print all diagnostic data
         if all(option == 0 for option in action_mask):
