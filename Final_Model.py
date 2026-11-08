@@ -33,9 +33,15 @@ HUMAN_AGENT = "player_2"
 # For validation we'll use our trained agent against random agents
 VAL_AGENT = "player_0"
 
-# To keep training results, we need to save the weights
-SAVE_PATH_POLICY = "m0_policy.weights.h5"
-SAVE_PATH_VALUE = "m0_value.weights.h5"
+# To keep training results, we need to save the weights (Updated to m1)
+SAVE_PATH_POLICY = "m1_policy.weights.h5"
+SAVE_PATH_VALUE = "m1_value.weights.h5"
+
+
+
+# Weights for M0 are frozen here:
+FROZEN_POLICY_WEIGHTS = "frozen_m0_policy.weights.h5"
+FROZEN_VALUE_WEIGHTS = "frozen_m0_value.weights.h5"
 
 # Policy model is shared by all 4 players, so must be global
 # Sequential model, with 3 hidden layers
@@ -709,8 +715,8 @@ def compare_model_to_random(num_hands):
 # Need to load trained model weights before running them
 def load_trained_models():
     try:
-        policy_model.load_weights(SAVE_PATH_POLICY)
-        value_model.load_weights(SAVE_PATH_VALUE)
+        policy_model.load_weights(FROZEN_POLICY_WEIGHTS)
+        value_model.load_weights(FROZEN_VALUE_WEIGHTS)
     except Exception as e:
         print("Could not load saved weights.")
         print("Error: ", e)

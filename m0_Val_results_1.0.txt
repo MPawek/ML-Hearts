@@ -1,0 +1,23 @@
+11/7/2026 - First Eval Test
+========================================
+         EVALUATION SUMMARY
+========================================
+Seat 0: avg points = 6.736, win rate = 0.246
+Seat 1: avg points = 6.836, win rate = 0.284
+Seat 2: avg points = 7.367, win rate = 0.251
+Seat 3: avg points = 6.694, win rate = 0.262
+
+Overall:
+  Hands evaluated:    4000
+  Avg points / hand:  6.908
+  Hand win rate:      0.261
+
+========================================
+       MODEL VS RANDOM BASELINE
+========================================
+Model avg points:  5.700
+Random avg points: 6.908
+Model win rate:     0.321
+Random win rate:    0.261
+Point improvement:  1.208
+Win-rate improvement: 0.060
