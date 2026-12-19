@@ -1,0 +1,19 @@
+{
+  "model": "M1",
+  "observation_dimension": 172,
+  "git_reference": "m1-temporal",
+  "git_commit_sha": "b07ded50693ab00dfbc083a9396bf96faa120770",
+  "model_dimension_detected": 172,
+  "environment_dimension_detected": 172,
+  "note": "Exact byte-for-byte source file exports from local Git commit. Checkpoints and training outputs are not included.",
+  "files_sha256": {
+    "Final_Model.py": "2e6e36930bd57427f7f8fba2ea575113cbf18ea2dd7ccfc87df5352847bc9068",
+    "hearts_env.py": "23bcedc21a49c2796a8b0c37fca0843327880b29d25740afdebaf77d92add195",
+    "HeartsEngine.py": "b86e34dcfcc7d7f925f06958002f56e0b126cb56ce7fc6e33ce550672b2a4b37",
+    "Card.py": "92f6c08e147fa68273df7c6ce0ba46b5c3b8c13995470deb59540ca40e46f9d0",
+    "Deck.py": "dbd333e93bfcaeca367c6ba23831f939ab370f2e259e6d77345c040e3ad65acd",
+    "Hand.py": "c00833ba226580a57cda19cda2745bdd6f99f41caf2449c27961619bf887c481",
+    "Player.py": "4f56295238d2691879fc30554799e946afbd786a3ee56749139c08e49f4a1acd",
+    "Trick.py": "ade93a5f7220f41155f8ed462a01a2337f0f79027cde0284431660f34bf5b070"
+  }
+}

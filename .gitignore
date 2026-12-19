@@ -38,3 +38,12 @@ Thumbs.db
 *.bbl
 *.blg
 
+
+# Generated research outputs
+*.weights.h5
+*.npy
+*_output.txt
+/output.txt
+/error.txt
+/validation.txt
+
