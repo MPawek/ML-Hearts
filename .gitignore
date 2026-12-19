@@ -1,3 +1,40 @@
 Lib/
 Scripts/
 __pycache__/
+# Python virtual environments
+Include/
+pyvenv.cfg
+.venv/
+venv/
+env/
+
+# Python caches
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Editor configurations
+.vscode/
+.idea/
+
+# Local secrets and configuration
+.env
+.env.*
+!.env.example
+
+# Temporary files
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
+
+# LaTeX build files
+*.aux
+*.log
+*.synctex.gz
+*.fdb_latexmk
+*.fls
+*.bbl
+*.blg
+
